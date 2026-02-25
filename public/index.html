@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tasks</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Tasks</h1>
+        
+        <div class="input-group">
+            <input type="text" id="taskInput" placeholder="What needs to be done?" autocomplete="off">
+            <button id="addBtn">Add</button>
+        </div>
+
+        <div class="search-group">
+            <input type="text" id="searchInput" placeholder="Search tasks..." oninput="render()">
+        </div>
+
+        <div class="filters">
+            <div>
+                <button class="filter-btn active" onclick="setFilter('all')">All</button>
+                <button class="filter-btn" onclick="setFilter('active')">Active</button>
+                <button class="filter-btn" onclick="setFilter('completed')">Done</button>
+            </div>
+            <button class="filter-btn" style="color:#ef4444" onclick="clearCompleted()">Clear</button>
+        </div>
+
+        <ul id="taskList" class="task-list"></ul>
+    </div>
+    
+    <div id="toast" class="toast"></div>
+
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal">
+            <h3 id="modalTitle">Edit Task</h3>
+            <input type="text" id="modalInput" class="modal-input">
+            <div class="modal-actions">
+                <button onclick="closeModal()" class="filter-btn btn-secondary">Cancel</button>
+                <button id="modalConfirmBtn" class="filter-btn" style="background:var(--primary); color:white">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentFilter = 'all';
+        let allTasks = [];
+        let modalResolve;
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 2000);
+        }
+
+        // Modal Logic
+        function openModal(title, defaultValue, isDanger = false) {
+            return new Promise((resolve) => {
+                const overlay = document.getElementById('modalOverlay');
+                const input = document.getElementById('modalInput');
+                const confirmBtn = document.getElementById('modalConfirmBtn');
+                
+                document.getElementById('modalTitle').innerText = title;
+                
+                if (defaultValue !== undefined) {
+                    input.style.display = 'block';
+                    input.value = defaultValue;
+                } else {
+                    input.style.display = 'none';
+                }
+                
+                confirmBtn.className = isDanger ? 'filter-btn btn-danger' : 'filter-btn';
+                if (!isDanger) confirmBtn.style.background = 'var(--primary)';
+
+                overlay.style.display = 'flex';
+                if (defaultValue !== undefined) input.focus();
+
+                modalResolve = resolve;
+                confirmBtn.onclick = () => {
+                    const val = input.value.trim();
+                    overlay.style.display = 'none';
+                    resolve(defaultValue !== undefined ? val : true);
+                };
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').style.display = 'none';
+            if (modalResolve) modalResolve(null);
+        }
+
+        window.onclick = (event) => {
+            if (event.target == document.getElementById('modalOverlay')) closeModal();
+        };
+
+        // API Calls
+        async function fetchTasks() {
+            try {
+                const res = await fetch('/tasks');
+                allTasks = await res.json();
+                render();
+            } catch (e) { showToast("Error loading tasks"); }
+        }
+
+        async function addTask() {
+            const input = document.getElementById('taskInput');
+            const title = input.value.trim();
+            if (!title) return;
+            
+            await fetch('/tasks', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ title })
+            });
+            input.value = '';
+            fetchTasks();
+            showToast("Added!");
+        }
+
+        async function toggleTask(id, completed) {
+            await fetch(`/tasks/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ completed: !completed })
+            });
+            fetchTasks();
+        }
+
+        async function editTask(id, oldTitle) {
+            const newTitle = await openModal("Edit Task", oldTitle);
+            if (!newTitle || newTitle === oldTitle) return;
+
+            await fetch(`/tasks/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ title: newTitle })
+            });
+            showToast("Updated");
+            fetchTasks();
+        }
+
+        async function deleteTask(id) {
+            const confirmed = await openModal("Delete this task?", undefined, true);
+            if (!confirmed) return;
+            
+            await fetch(`/tasks/${id}`, { method: 'DELETE' });
+            showToast("Deleted");
+            fetchTasks();
+        }
+
+        async function clearCompleted() {
+            await fetch('/tasks/clear-completed', { method: 'POST' });
+            showToast("Cleared done tasks");
+            fetchTasks();
+        }
+
+        // View Logic
+        function setFilter(f) {
+            currentFilter = f;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                const text = btn.innerText.toLowerCase();
+                btn.classList.toggle('active', text === f || (f === 'completed' && text === 'done'));
+            });
+            render();
+        }
+
+        function render() {
+            const list = document.getElementById('taskList');
+            const searchQuery = document.getElementById('searchInput').value.toLowerCase();
+            
+            const filtered = allTasks.filter(t => {
+                const matchesFilter = currentFilter === 'all' || 
+                    (currentFilter === 'active' && !t.completed) || 
+                    (currentFilter === 'completed' && t.completed);
+                const matchesSearch = t.title.toLowerCase().includes(searchQuery);
+                return matchesFilter && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="empty-state">No tasks found.</div>`;
+                return;
+            }
+
+            list.innerHTML = filtered.map(t => `
+                <li class="task-item ${t.completed ? 'completed' : ''}">
+                    <div style="display:flex; align-items:center; gap:12px; flex:1">
+                        <input type="checkbox" ${t.completed ? 'checked' : ''} 
+                               onchange="toggleTask('${t.id}', ${t.completed})">
+                        <span class="task-text" onclick="editTask('${t.id}', '${t.title}')" style="flex:1; cursor:pointer">${t.title}</span>
+                    </div>
+                    <button class="delete-btn" onclick="deleteTask('${t.id}')">✕</button>
+                </li>
+            `).join('');
+        }
+
+        document.getElementById('addBtn').onclick = addTask;
+        document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && addTask();
+        fetchTasks();
+    </script>
+</body>
+</html>
