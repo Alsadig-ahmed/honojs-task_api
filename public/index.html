@@ -7,12 +7,21 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div id="authContainer" class="container">
-        <h1 id="authTitle">Login</h1>
+    <div id="authContainer" class="container auth-card">
+        <h1 id="authTitle" style="text-align: center; margin-bottom: 2rem;">Login</h1>
         <div class="input-group" style="flex-direction: column; gap: 1rem;">
-            <input type="email" id="emailInput" placeholder="Email" autocomplete="email">
-            <input type="password" id="passwordInput" placeholder="Password">
-            <button id="authBtn" style="width:100%">Login</button>
+            <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #64748b;">Email Address</label>
+                <input type="email" id="emailInput" placeholder="name@example.com" autocomplete="email">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #64748b;">Password</label>
+                <input type="password" id="passwordInput" placeholder="••••••••">
+            </div>
+            <button id="authBtn" style="width:100%; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <span id="authBtnText">Login</span>
+                <div id="authSpinner" class="spinner"></div>
+            </button>
         </div>
         <p style="text-align:center; font-size: 0.9rem; color: #64748b;">
             <span id="authToggleText">Don't have an account?</span> 
@@ -138,8 +147,19 @@
         async function handleAuth() {
             const email = document.getElementById('emailInput').value.trim();
             const password = document.getElementById('passwordInput').value;
+            const btn = document.getElementById('authBtn');
+            const btnText = document.getElementById('authBtnText');
+            const spinner = document.getElementById('authSpinner');
+            const container = document.getElementById('authContainer');
             
             if (!email || !password) return showToast("Please fill all fields");
+            if (password.length < 6) return showToast("Password must be at least 6 characters");
+
+            // UI Loading State
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            btnText.innerText = 'Processing...';
+            container.classList.add('loading');
 
             const endpoint = isLoginView ? '/auth/login' : '/auth/register';
             try {
@@ -152,12 +172,21 @@
                 const data = await res.json();
                 if (res.ok) {
                     showToast(isLoginView ? "Welcome back!" : "Account created!");
-                    checkAuth();
+                    // Clear inputs on success
+                    document.getElementById('emailInput').value = '';
+                    document.getElementById('passwordInput').value = '';
+                    await checkAuth();
                 } else {
-                    showToast(data.error || "Auth failed");
+                    showToast(data.error || "Invalid email or password");
                 }
             } catch (e) {
-                showToast("Connection error");
+                showToast("Server unreachable. Check your connection.");
+            } finally {
+                // Restore UI State
+                btn.disabled = false;
+                spinner.style.display = 'none';
+                btnText.innerText = isLoginView ? 'Login' : 'Register';
+                container.classList.remove('loading');
             }
         }
 
@@ -167,16 +196,20 @@
         }
 
         // Event Listeners for Auth Toggle
-        document.getElementById('authToggleLink').onclick = (e) => {
-            e.preventDefault();
-            isLoginView = !isLoginView;
-            document.getElementById('authTitle').innerText = isLoginView ? 'Login' : 'Register';
-            document.getElementById('authBtn').innerText = isLoginView ? 'Login' : 'Register';
-            document.getElementById('authToggleText').innerText = isLoginView ? "Don't have an account?" : "Already have an account?";
-            document.getElementById('authToggleLink').innerText = isLoginView ? 'Register' : 'Login';
-        };
+        const authToggleLink = document.getElementById('authToggleLink');
+        if (authToggleLink) {
+            authToggleLink.onclick = (e) => {
+                e.preventDefault();
+                isLoginView = !isLoginView;
+                document.getElementById('authTitle').innerText = isLoginView ? 'Login' : 'Register';
+                document.getElementById('authBtnText').innerText = isLoginView ? 'Login' : 'Register';
+                document.getElementById('authToggleText').innerText = isLoginView ? "Don't have an account?" : "Already have an account?";
+                document.getElementById('authToggleLink').innerText = isLoginView ? 'Register' : 'Login';
+            };
+        }
 
-        document.getElementById('authBtn').onclick = handleAuth;
+        const authBtn = document.getElementById('authBtn');
+        if (authBtn) authBtn.onclick = handleAuth;
 
         // API Calls
         async function fetchTasks() {
@@ -279,11 +312,31 @@
             `).join('');
         }
 
-        document.getElementById('addBtn').onclick = addTask;
-        document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && addTask();
-        
-        // Initial entry point
-        checkAuth();
+        // Use DOMContentLoaded to ensure the UI is ready
+        document.addEventListener('DOMContentLoaded', () => {
+            const authBtn = document.getElementById('authBtn');
+            if (authBtn) authBtn.onclick = handleAuth;
+
+            const authToggleLink = document.getElementById('authToggleLink');
+            if (authToggleLink) {
+                authToggleLink.onclick = (e) => {
+                    e.preventDefault();
+                    isLoginView = !isLoginView;
+                    document.getElementById('authTitle').innerText = isLoginView ? 'Login' : 'Register';
+                    document.getElementById('authBtnText').innerText = isLoginView ? 'Login' : 'Register';
+                    document.getElementById('authToggleText').innerText = isLoginView ? "Don't have an account?" : "Already have an account?";
+                    document.getElementById('authToggleLink').innerText = isLoginView ? 'Register' : 'Login';
+                };
+            }
+
+            const addBtn = document.getElementById('addBtn');
+            if (addBtn) addBtn.onclick = addTask;
+            
+            const taskInput = document.getElementById('taskInput');
+            if (taskInput) taskInput.onkeypress = (e) => e.key === 'Enter' && addTask();
+            
+            checkAuth();
+        });
     </script>
 </body>
 </html>
