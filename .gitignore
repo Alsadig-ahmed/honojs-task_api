@@ -1,4 +1,6 @@
-node_modules/
+node_modules
+*.db
+*.db-journal/
 .env
 tasks.json
 package-lock.json
