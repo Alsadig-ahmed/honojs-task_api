@@ -7,8 +7,27 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="container">
-        <h1>Tasks</h1>
+    <div id="authContainer" class="container">
+        <h1 id="authTitle">Login</h1>
+        <div class="input-group" style="flex-direction: column; gap: 1rem;">
+            <input type="email" id="emailInput" placeholder="Email" autocomplete="email">
+            <input type="password" id="passwordInput" placeholder="Password">
+            <button id="authBtn" style="width:100%">Login</button>
+        </div>
+        <p style="text-align:center; font-size: 0.9rem; color: #64748b;">
+            <span id="authToggleText">Don't have an account?</span> 
+            <a href="#" id="authToggleLink" style="color: var(--primary); text-decoration: none; font-weight: 600;">Register</a>
+        </p>
+    </div>
+
+    <div id="appContainer" class="container" style="display:none">
+        <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <h1 style="margin:0">Tasks</h1>
+            <div style="display:flex; align-items:center; gap:10px">
+                <span id="userDisplay" style="font-size: 0.8rem; color: #64748b;"></span>
+                <button onclick="logout()" class="filter-btn" style="color:#ef4444; padding: 4px 8px;">Logout</button>
+            </div>
+        </div>
         
         <div class="input-group">
             <input type="text" id="taskInput" placeholder="What needs to be done?" autocomplete="off">
@@ -48,6 +67,7 @@
         let currentFilter = 'all';
         let allTasks = [];
         let modalResolve;
+        let isLoginView = true;
 
         function showToast(message) {
             const toast = document.getElementById('toast');
@@ -96,10 +116,73 @@
             if (event.target == document.getElementById('modalOverlay')) closeModal();
         };
 
+        // Auth Logic
+        async function checkAuth() {
+            try {
+                const res = await fetch('/auth/me');
+                const user = await res.json();
+                if (user) {
+                    document.getElementById('authContainer').style.display = 'none';
+                    document.getElementById('appContainer').style.display = 'flex';
+                    document.getElementById('userDisplay').innerText = user.email;
+                    fetchTasks();
+                } else {
+                    document.getElementById('authContainer').style.display = 'block';
+                    document.getElementById('appContainer').style.display = 'none';
+                }
+            } catch (e) {
+                document.getElementById('authContainer').style.display = 'block';
+            }
+        }
+
+        async function handleAuth() {
+            const email = document.getElementById('emailInput').value.trim();
+            const password = document.getElementById('passwordInput').value;
+            
+            if (!email || !password) return showToast("Please fill all fields");
+
+            const endpoint = isLoginView ? '/auth/login' : '/auth/register';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    showToast(isLoginView ? "Welcome back!" : "Account created!");
+                    checkAuth();
+                } else {
+                    showToast(data.error || "Auth failed");
+                }
+            } catch (e) {
+                showToast("Connection error");
+            }
+        }
+
+        async function logout() {
+            await fetch('/auth/logout', { method: 'POST' });
+            location.reload();
+        }
+
+        // Event Listeners for Auth Toggle
+        document.getElementById('authToggleLink').onclick = (e) => {
+            e.preventDefault();
+            isLoginView = !isLoginView;
+            document.getElementById('authTitle').innerText = isLoginView ? 'Login' : 'Register';
+            document.getElementById('authBtn').innerText = isLoginView ? 'Login' : 'Register';
+            document.getElementById('authToggleText').innerText = isLoginView ? "Don't have an account?" : "Already have an account?";
+            document.getElementById('authToggleLink').innerText = isLoginView ? 'Register' : 'Login';
+        };
+
+        document.getElementById('authBtn').onclick = handleAuth;
+
         // API Calls
         async function fetchTasks() {
             try {
                 const res = await fetch('/tasks');
+                if (res.status === 401) return checkAuth();
                 allTasks = await res.json();
                 render();
             } catch (e) { showToast("Error loading tasks"); }
@@ -198,7 +281,9 @@
 
         document.getElementById('addBtn').onclick = addTask;
         document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && addTask();
-        fetchTasks();
+        
+        // Initial entry point
+        checkAuth();
     </script>
 </body>
 </html>

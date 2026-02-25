@@ -43,7 +43,9 @@ h1 {
   margin-bottom: 1rem;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="email"],
+input[type="password"] {
   flex: 1;
   height: var(--touch-size);
   padding: 0 1rem;
